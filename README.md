@@ -48,6 +48,23 @@ claude.ai の App 提供ツールは、2026 年 11 月の時点では public pre
 
 View が開くと、ログの最初の行（「接続した」）にホストの capabilities が出ます。
 
+### スキル（Skills over MCP）
+
+MCP サーバーが、ツールと一緒にスキル（作業の手順書）を配ります。配るのは `kpt-retrospective` の 1 つで、
+付箋ボードで KPT（Keep・Problem・Try）のふりかえりを進める手順が書いてあります。
+
+- スキルが View を開かせる: 手順に従って、Claude が `show_board` で Keep（緑）と Problem（ピンク）の付箋を貼ったボードを開く
+- スキルが App 提供ツールを使わせる: 次の発言で、Claude が `read_board` でボードを読み、`edit_board` で Try（青）を足す。
+  App 提供ツールは View を開いたメッセージでは渡らないので、スキルの手順を 2 段階に分けてある
+- View からスキルを起動する: 「KPT でふりかえる」ボタンが、`ui/message` で「このボードで KPT のふりかえりを進めて」を会話に送る。
+  スキルの名前は出さないので、Claude がスキルの説明（description）を見て自分で選ぶかを確かめられる
+
+ホストがスキルをいつ一覧し（`skills/list`）、いつ中身を読んだか（`resources/read`）は、サーバーのターミナルの `rpc` の行で確かめます。
+
+claude.ai の Skills over MCP は、2026 年 11 月の時点では public beta です
+（[発表](https://claude.com/resources/articles/skills-over-mcp-tasks-and-more)）。Pro・Max・Ultra は既定で有効、
+Team は管理者が有効にする必要があり、Enterprise はまだ使えません。
+
 ## 必要なもの
 
 - Node.js 24 と pnpm
@@ -90,6 +107,9 @@ View が開くと、ログの最初の行（「接続した」）にホストの
 - サーバーのターミナルの 1 行が、View で起きた 1 つの出来事です。`view` はどの View（ボード）か、`seq` はその View の中で起きた順の番号です。
   View からの送信は待たずに投げるので、ターミナルでは時刻の順に並ばないことがあります。順番は `seq` で追ってください
 - `server` で始まる行は、サーバー自身のログです。`show_board` が呼ばれた・結果を返した・中断された（リクエストが取り消された）ときに出ます
+- `"server":"rpc"` の行は、サーバーに届いたリクエストです。`method` がメソッド名、`target` が対象（リソースの URI やツールの名前）です。
+  スキルの一覧は `skills/list`、スキルの中身の読み込みは `target` が `skill://` で始まる `resources/read` です。
+  View が送る `log_event` の呼び出しも `tools/call` として出ます
 
 ## 試し方
 
@@ -104,9 +124,22 @@ View が開くと、ログの最初の行（「接続した」）にホストの
 6. claude.ai のテーマ（ライト / ダーク）を切り替える、ウィンドウの幅を変える
 7. 「ボードを閉じる」を押す、または会話を離れる
 
+### スキルを試す
+
+新しいチャットで、上から順に送ります。サーバーのターミナルで、`skills/list` と `resources/read` がいつ届くかも見ます。
+
+1. 「今週の仕事のふりかえりを KPT でやりたい。うまくいったのはレビューが早かったこと、困ったのは会議が多かったこと」と頼む。
+   スキルが読み込まれ、Keep と Problem の付箋を貼ったボードが開く
+2. ボードの付箋を書き換えたり足したりしてから、「できた」と送る。Claude がボードを読み、Try の付箋を足す
+3. 別の新しいチャットで「sticky-board で、最近困っていることの付箋ボードを作って。付箋は 4 枚」と頼み、
+   ボードが開いたら「KPT でふりかえる」を押す。ボードを開き直さずに、今のボードの上でふりかえりが進むかを見る
+
 ## 作りについて
 
-- `src/server.ts`: MCP サーバー。View を開く `show_board` と、View だけが呼べる `log_event`（ログをターミナルに出す）を持つ
+- `src/server.ts`: MCP サーバー。View を開く `show_board` と、View だけが呼べる `log_event`（ログをターミナルに出す）を持つ。
+  届いたリクエストのメソッドもターミナルに出す
+- `skills/kpt-retrospective/SKILL.md`: サーバーが配るスキル。`src/server.ts` が起動時に `skills/` の下を読み、
+  `@modelcontextprotocol/server/ext/skills` の `loadSkills` で配る。スキルを足すときは、`skills/` の下にフォルダを作って `SKILL.md` を置く
 - `src/ui/main.ts`: View。`@modelcontextprotocol/ext-apps` の `App` で Host とやりとりする
 - `scripts/build-ui.mjs`: View のスクリプトを esbuild でまとめ、1 つの HTML（`dist/ui.html`）にする
 

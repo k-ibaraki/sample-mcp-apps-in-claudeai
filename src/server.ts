@@ -4,6 +4,10 @@
  * - show_board: 付箋ボードの View を開く。引数の付箋が長いほど tool-input-partial が何度も届き、
  *   delay_seconds の間に会話を止めると tool-cancelled が起きる
  * - log_event: View だけが呼べる。View で起きたことを受け取り、ターミナルに JSON で 1 行ずつ出す
+ * - スキル: skills/ の下のスキルを Skills over MCP（io.modelcontextprotocol/skills）で配る
+ *
+ * 届いたリクエストは、メソッドごとにターミナルに 1 行ずつ出す（rpc）。
+ * ホストがスキルをいつ一覧し、いつ読んだかを、ツールの呼び出しと同じ時系列で追うため
  *
  * 環境変数:
  * - PATH_TOKEN: /mcp/<PATH_TOKEN> の推測しにくい部分。無ければ起動ごとに作って表示する
@@ -12,6 +16,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import {
   RESOURCE_MIME_TYPE,
@@ -19,6 +24,7 @@ import {
   registerAppTool,
 } from "@modelcontextprotocol/ext-apps/server";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import { loadSkills } from "@modelcontextprotocol/server/ext/skills/node";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -29,6 +35,9 @@ const pathToken = process.env.PATH_TOKEN ?? randomBytes(16).toString("hex");
 const port = Number(process.env.PORT ?? 3000);
 
 const uiHtml = readFileSync(new URL("../dist/ui.html", import.meta.url), "utf8");
+
+/** skills/ の下のスキル。起動時に 1 度だけ読み、リクエストごとに作るサーバーへ付ける */
+const skills = await loadSkills(fileURLToPath(new URL("../skills", import.meta.url)));
 
 /** サーバー自身のログ。View から届くログ（log_event）と区別するため server を付ける */
 function serverLog(name: string, detail?: unknown): void {
@@ -117,14 +126,37 @@ function createServer(): McpServer {
       { uri: RESOURCE_URI, mimeType: RESOURCE_MIME_TYPE, text: uiHtml },
     ],
   }));
+  skills.attach(server);
   return server;
+}
+
+/** 届いたリクエストのメソッドと対象（URI やツール名）を出す。本文が JSON-RPC でなければ何も出さない */
+async function logRpc(request: Request): Promise<void> {
+  if (request.method !== "POST") return;
+  let body: unknown;
+  try {
+    body = await request.clone().json();
+  } catch {
+    return;
+  }
+  for (const message of Array.isArray(body) ? body : [body]) {
+    if (typeof message !== "object" || message === null) continue;
+    const { method, params } = message as { method?: unknown; params?: unknown };
+    if (typeof method !== "string") continue;
+    const p = (params ?? {}) as { uri?: unknown; name?: unknown };
+    serverLog("rpc", { method, target: p.uri ?? p.name });
+  }
 }
 
 const mcpHandler = createMcpHandler(createServer);
 const app = new Hono();
-app.all(`/mcp/${pathToken}`, (c) => mcpHandler.fetch(c.req.raw));
+app.all(`/mcp/${pathToken}`, async (c) => {
+  await logRpc(c.req.raw);
+  return mcpHandler.fetch(c.req.raw);
+});
 
 serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, () => {
   console.log(`MCP: http://127.0.0.1:${port}/mcp/${pathToken}`);
+  console.log(`スキル: ${skills.entries.map((skill) => skill.uri).join(", ")}`);
   console.log("トンネルの URL の後ろに /mcp/<上のトークン> を付けてコネクタに登録する");
 });
