@@ -66,6 +66,7 @@ const addForm = $<HTMLFormElement>("add-form");
 const addInput = $<HTMLInputElement>("add-input");
 const displayButton = $<HTMLButtonElement>("display-mode");
 const downloadButton = $<HTMLButtonElement>("download");
+const kptButton = $<HTMLButtonElement>("kpt");
 const closeButton = $<HTMLButtonElement>("close");
 const logList = $<HTMLOListElement>("log");
 const contextEl = $<HTMLPreElement>("context");
@@ -257,13 +258,11 @@ function scheduleModelContext(): void {
   }, 1000);
 }
 
-/** ui/message: 付箋を掘り下げるよう、ユーザーの発言として会話に送る */
-async function askDeeper(sticky: Sticky): Promise<void> {
+/** ui/message: ユーザーの発言として会話に送る */
+async function sendUserMessage(text: string): Promise<void> {
   const params = {
     role: "user" as const,
-    content: [
-      { type: "text" as const, text: `付箋「${sticky.text}」を掘り下げて` },
-    ],
+    content: [{ type: "text" as const, text }],
   };
   void record("View→Host", "ui/message", params);
   try {
@@ -273,6 +272,19 @@ async function askDeeper(sticky: Sticky): Promise<void> {
     void record("Host→View", "ui/message のエラー", String(error));
   }
 }
+
+/** 付箋を掘り下げるよう頼む */
+function askDeeper(sticky: Sticky): Promise<void> {
+  return sendUserMessage(`付箋「${sticky.text}」を掘り下げて`);
+}
+
+/**
+ * KPT のふりかえりを頼む。スキルの名前は出さず、作業だけを伝える。
+ * サーバーが配るスキル（kpt-retrospective）を Claude が自分で選ぶかを確かめるため
+ */
+kptButton.addEventListener("click", () => {
+  void sendUserMessage("このボードで KPT のふりかえりを進めて");
+});
 
 /** ui/open-link: 付箋の本文で Web 検索する。iframe 内の <a> はサンドボックスで開けない */
 async function search(sticky: Sticky): Promise<void> {

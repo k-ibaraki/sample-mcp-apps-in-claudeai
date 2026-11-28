@@ -60,6 +60,7 @@ const html = `<!doctype html>
   <h1 id="title">付箋ボード</h1>
   <button id="display-mode" type="button" title="ui/request-display-mode">全画面</button>
   <button id="download" type="button" title="ui/download-file">.md で書き出す</button>
+  <button id="kpt" type="button" title="ui/message">KPT でふりかえる</button>
   <button id="close" type="button" title="ui/notifications/request-teardown">ボードを閉じる</button>
 </header>
 <p id="status">接続しています…</p>
