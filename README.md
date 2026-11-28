@@ -2,6 +2,7 @@
 
 MCP Apps の機能を、claude.ai をホストにして実際に動かして確かめるためのサンプルです。題材は付箋ボードで、
 Claude が書いた付箋を View（claude.ai の会話の中に表示される iframe）に貼り、ユーザーと Claude の両方が付箋を動かせます。
+あわせて、MCP サーバーがスキルを配る Skills over MCP を、MCP Apps と組み合わせて確かめられます。
 
 View と Host（claude.ai）の間でやりとりしたものは、すべて View の下のログに出ます。同じ内容は MCP サーバーのターミナルにも
 JSON で 1 行ずつ出るので、View が消えたあとに届くもの（`ui/resource-teardown`）も確かめられます。
@@ -141,7 +142,8 @@ Team は管理者が有効にする必要があり、Enterprise はまだ使え�
 - `src/server.ts`: MCP サーバー。View を開く `show_board` と、View だけが呼べる `log_event`（ログをターミナルに出す）を持つ
 - `skills/kpt-retrospective/SKILL.md`: サーバーが配るスキル。`src/server.ts` が起動時に `skills/` の下を読み、
   `@modelcontextprotocol/server/ext/skills/node` の `loadSkills` で配る。スキルを足すときは、`skills/` の下にフォルダを作って `SKILL.md` を置く。
-  `SKILL.md` に不備があると、サーバーは起動時にエラーで止まる
+  `SKILL.md` に不備があるときと、スキルが 1 つも無いときは、サーバーは起動時にエラーで止まる。
+  `SKILL.md` を書き換えたり足したりしたら、サーバーを起動し直す。動かしたまま書き換えると、スキルの読み込みがエラーになる
 - `src/ui/main.ts`: View。`@modelcontextprotocol/ext-apps` の `App` で Host とやりとりする
 - `scripts/build-ui.mjs`: View のスクリプトを esbuild でまとめ、1 つの HTML（`dist/ui.html`）にする
 
