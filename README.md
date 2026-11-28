@@ -11,7 +11,8 @@ JSON で 1 行ずつ出るので、View が消えたあとに届くもの（`ui/
 ### View→Host
 
 - `ui/open-link`: 付箋の「検索」ボタン。付箋の本文で Web 検索のページを開く
-- `ui/message`: 付箋の「掘り下げて」ボタン。「付箋『…』を掘り下げて」を会話に送る
+- `ui/message`: 付箋の「掘り下げて」ボタン。「付箋『…』を掘り下げて」を会話に送る。
+  上の「KPT でふりかえる」ボタンも `ui/message` を送る（下の「スキル」を参照）
 - `ui/request-display-mode`: 「全画面」「戻す」ボタン。`inline` と `fullscreen` を切り替える
 - `ui/update-model-context`: 付箋を足す・消す・書き換える・並べ替えると、1 秒おいてボード全体を Claude の文脈に送る
 - `ui/download-file`: 「.md で書き出す」ボタン。付箋を Markdown の箇条書きにして書き出す
@@ -55,11 +56,11 @@ MCP サーバーが、ツールと一緒にスキル（作業の手順書）を�
 
 - スキルが View を開かせる: 手順に従って、Claude が `show_board` で Keep（緑）と Problem（ピンク）の付箋を貼ったボードを開く
 - スキルが App 提供ツールを使わせる: 次の発言で、Claude が `read_board` でボードを読み、`edit_board` で Try（青）を足す。
-  App 提供ツールは View を開いたメッセージでは渡らないので、スキルの手順を 2 段階に分けてある
+  上の App 提供ツールの条件に合わせて、スキルの手順を 2 段階に分けてある
 - View からスキルを起動する: 「KPT でふりかえる」ボタンが、`ui/message` で「このボードで KPT のふりかえりを進めて」を会話に送る。
   スキルの名前は出さないので、Claude がスキルの説明（description）を見て自分で選ぶかを確かめられる
 
-ホストがスキルをいつ一覧し（`skills/list`）、いつ中身を読んだか（`resources/read`）は、サーバーのターミナルの `rpc` の行で確かめます。
+ホストがスキルをいつ一覧し、いつ中身を読んだかは、サーバーのターミナルで確かめます（下の「ログの読み方」の `rpc` の行）。
 
 claude.ai の Skills over MCP は、2026 年 11 月の時点では public beta です
 （[発表](https://claude.com/resources/articles/skills-over-mcp-tasks-and-more)）。Pro・Max・Ultra は既定で有効、
@@ -104,11 +105,12 @@ Team は管理者が有効にする必要があり、Enterprise はまだ使え�
 
 ## ログの読み方
 
-- サーバーのターミナルの 1 行が、View で起きた 1 つの出来事です。`view` はどの View（ボード）か、`seq` はその View の中で起きた順の番号です。
+- `view` のある行が、View で起きた 1 つの出来事です。`view` はどの View（ボード）か、`seq` はその View の中で起きた順の番号です。
   View からの送信は待たずに投げるので、ターミナルでは時刻の順に並ばないことがあります。順番は `seq` で追ってください
 - `server` で始まる行は、サーバー自身のログです。`show_board` が呼ばれた・結果を返した・中断された（リクエストが取り消された）ときに出ます
-- `"server":"rpc"` の行は、サーバーに届いたリクエストです。`method` がメソッド名、`target` が対象（リソースの URI やツールの名前）です。
+- そのうち `"server":"rpc"` の行は、サーバーに届いたリクエストと通知です。`method` がメソッド名、`target` が対象（リソースの URI やツールの名前）です。
   スキルの一覧は `skills/list`、スキルの中身の読み込みは `target` が `skill://` で始まる `resources/read` です。
+  ホストによっては、スキルを 1 つだけ取る `skills/get` や、フォルダの中を見る `resources/directory/read` が届くこともあります。
   View が送る `log_event` の呼び出しも `tools/call` として出ます
 
 ## 試し方
@@ -126,7 +128,7 @@ Team は管理者が有効にする必要があり、Enterprise はまだ使え�
 
 ### スキルを試す
 
-新しいチャットで、上から順に送ります。サーバーのターミナルで、`skills/list` と `resources/read` がいつ届くかも見ます。
+新しいチャットで、上から順に送ります。サーバーのターミナルの `rpc` の行も見ます。
 
 1. 「今週の仕事のふりかえりを KPT でやりたい。うまくいったのはレビューが早かったこと、困ったのは会議が多かったこと」と頼む。
    スキルが読み込まれ、Keep と Problem の付箋を貼ったボードが開く
@@ -136,10 +138,10 @@ Team は管理者が有効にする必要があり、Enterprise はまだ使え�
 
 ## 作りについて
 
-- `src/server.ts`: MCP サーバー。View を開く `show_board` と、View だけが呼べる `log_event`（ログをターミナルに出す）を持つ。
-  届いたリクエストのメソッドもターミナルに出す
+- `src/server.ts`: MCP サーバー。View を開く `show_board` と、View だけが呼べる `log_event`（ログをターミナルに出す）を持つ
 - `skills/kpt-retrospective/SKILL.md`: サーバーが配るスキル。`src/server.ts` が起動時に `skills/` の下を読み、
-  `@modelcontextprotocol/server/ext/skills` の `loadSkills` で配る。スキルを足すときは、`skills/` の下にフォルダを作って `SKILL.md` を置く
+  `@modelcontextprotocol/server/ext/skills/node` の `loadSkills` で配る。スキルを足すときは、`skills/` の下にフォルダを作って `SKILL.md` を置く。
+  `SKILL.md` に不備があると、サーバーは起動時にエラーで止まる
 - `src/ui/main.ts`: View。`@modelcontextprotocol/ext-apps` の `App` で Host とやりとりする
 - `scripts/build-ui.mjs`: View のスクリプトを esbuild でまとめ、1 つの HTML（`dist/ui.html`）にする
 

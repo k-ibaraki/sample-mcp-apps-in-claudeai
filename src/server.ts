@@ -6,7 +6,7 @@
  * - log_event: View だけが呼べる。View で起きたことを受け取り、ターミナルに JSON で 1 行ずつ出す
  * - スキル: skills/ の下のスキルを Skills over MCP（io.modelcontextprotocol/skills）で配る
  *
- * 届いたリクエストは、メソッドごとにターミナルに 1 行ずつ出す（rpc）。
+ * 届いたリクエストと通知は、メソッドごとにターミナルに 1 行ずつ出す（rpc）。
  * ホストがスキルをいつ一覧し、いつ読んだかを、ツールの呼び出しと同じ時系列で追うため
  *
  * 環境変数:
@@ -36,8 +36,14 @@ const port = Number(process.env.PORT ?? 3000);
 
 const uiHtml = readFileSync(new URL("../dist/ui.html", import.meta.url), "utf8");
 
-/** skills/ の下のスキル。起動時に 1 度だけ読み、リクエストごとに作るサーバーへ付ける */
-const skills = await loadSkills(fileURLToPath(new URL("../skills", import.meta.url)));
+/**
+ * skills/ の下のスキル。起動時に 1 度だけ読み、リクエストごとに作るサーバーへ付ける。
+ * strict にして、SKILL.md に不備があれば起動を止める。既定では警告だけでそのスキルを飛ばすので、
+ * 「ホストがスキルを選ばない」のか「配れていない」のかを取り違えやすい
+ */
+const skills = await loadSkills(fileURLToPath(new URL("../skills", import.meta.url)), {
+  strict: true,
+});
 
 /** サーバー自身のログ。View から届くログ（log_event）と区別するため server を付ける */
 function serverLog(name: string, detail?: unknown): void {
@@ -130,9 +136,10 @@ function createServer(): McpServer {
   return server;
 }
 
-/** 届いたリクエストのメソッドと対象（URI やツール名）を出す。本文が JSON-RPC でなければ何も出さない */
+type RpcMessage = { method?: unknown; params?: { uri?: unknown; name?: unknown } };
+
+/** 届いたリクエストと通知のメソッドと対象（URI やツール名）を出す。本文が JSON-RPC でなければ何も出さない */
 async function logRpc(request: Request): Promise<void> {
-  if (request.method !== "POST") return;
   let body: unknown;
   try {
     body = await request.clone().json();
@@ -140,11 +147,9 @@ async function logRpc(request: Request): Promise<void> {
     return;
   }
   for (const message of Array.isArray(body) ? body : [body]) {
-    if (typeof message !== "object" || message === null) continue;
-    const { method, params } = message as { method?: unknown; params?: unknown };
+    const { method, params } = (message ?? {}) as RpcMessage;
     if (typeof method !== "string") continue;
-    const p = (params ?? {}) as { uri?: unknown; name?: unknown };
-    serverLog("rpc", { method, target: p.uri ?? p.name });
+    serverLog("rpc", { method, target: params?.uri ?? params?.name });
   }
 }
 
